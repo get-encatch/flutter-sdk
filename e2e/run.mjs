@@ -657,6 +657,38 @@ flows.M17 = {
   },
 };
 
+flows.M18 = {
+  title: 'skippedScreens: a skipped screen is not reported automatically; the app\'s own call is',
+  async run(c) {
+    await mock('/__mock/reset', 'POST');
+    openMock();
+    await sleep(3000);
+    const before = await screenNames();
+    c.eq('the home screen was tracked', before.at(-1), '/home');
+    // The app's config lists "/Skipped-Page"; the route is "/skipped-page".
+    tap('tab-burst');
+    tap('open-skipped');
+    await sleep(3000);
+    c.eq('nothing tracked on the skipped screen', await screenNames(), before);
+    tap('go-back');
+    await sleep(2000);
+    tap('tab-home');
+    tap('open-checkout');
+    await sleep(3000);
+    const screens = await screenNames();
+    c.eq('back home, then checkout: both tracked', screens.slice(before.length), ['/home', '/checkout']);
+    tap('go-back');
+    await sleep(2000);
+    tap('tab-burst');
+    tap('open-skipped');
+    tap('track-this-screen');
+    await sleep(3000);
+    const after = await screenNames();
+    c.eq('the app\'s own trackScreen of the skipped name is sent once', after.filter((s) => s === '/skipped-page').length, 1);
+    c.eq('failed requests', (await requests()).filter((r) => r.status >= 400).length, 0);
+  },
+};
+
 // ---------------------------------------------------------------------------
 // DEV flows: real triggers, real forms, real gateway. No bursts.
 // ---------------------------------------------------------------------------

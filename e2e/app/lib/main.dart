@@ -165,6 +165,9 @@ class _E2eAppState extends State<E2eApp> {
         webHost: config.webHost,
         debugMode: true,
         persistUserAcrossRestarts: config.persistUser,
+        // Never reported by the observer. Written in another case than the
+        // route, which the SDK must ignore.
+        skippedScreens: const ['/Skipped-Page'],
         // What an app does: get a fresh signature from its backend and
         // identify again, unless the user signed out or switched meanwhile.
         onSignatureExpired: (info) async {
@@ -208,6 +211,7 @@ class _E2eAppState extends State<E2eApp> {
           '/dev-immediate': (_) => const PlainScreen('dev-immediate'),
           '/dev-delayed': (_) => const PlainScreen('dev-delayed'),
           '/checkout': (_) => const PlainScreen('checkout'),
+          '/skipped-page': (_) => const PlainScreen('skipped-page'),
         },
       ),
     );
@@ -731,6 +735,14 @@ class BurstTab extends StatelessWidget {
           Encatch.identifyUser('flutter-e2e-race');
           note('burst reset-identify');
         }),
+        // In EncatchConfig.skippedScreens: the observer never reports it.
+        // Here rather than on the home tab, where it would push the buttons
+        // below it off an iPhone's screen.
+        button(
+          'open-skipped',
+          'Open skipped-page',
+          () => Navigator.of(context).pushNamed('/skipped-page'),
+        ),
         const LogPanel(),
       ],
     );
@@ -770,6 +782,11 @@ class PlainScreen extends StatelessWidget {
         children: [
           tid('screen-name', Text('Screen: $name')),
           button('go-back', 'Back', () => Navigator.of(context).pop()),
+          // The app's own call, sent even for a skipped name.
+          button('track-this-screen', 'Track this screen myself', () {
+            Encatch.trackScreen('/$name');
+            note('trackScreen /$name');
+          }),
           const LogPanel(),
         ],
       ),
