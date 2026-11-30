@@ -171,8 +171,11 @@ class FakePresenter {
 /// `EncatchNavigatorObserver`. As in a real app, the navigator pushes the first
 /// screen while the provider's init is still running.
 class TestApp {
+  TestApp({bool trackRootRoute = false})
+    : observer = EncatchNavigatorObserver(trackRootRoute: trackRootRoute);
+
   final navigator = GlobalKey<NavigatorState>();
-  final observer = EncatchNavigatorObserver();
+  final EncatchNavigatorObserver observer;
 
   /// The app's widget tree. Pumping it again with another
   /// [autoStartVisitorSession] changes the option while the app runs.
@@ -181,11 +184,13 @@ class TestApp {
     bool? persistUserAcrossRestarts,
     bool isFullScreen = false,
     String firstScreen = '/login',
+    List<String>? skippedScreens,
   }) {
     final config = EncatchConfig(
       apiBaseUrl: fakeBaseUrl,
       isFullScreen: isFullScreen,
       persistUserAcrossRestarts: persistUserAcrossRestarts,
+      skippedScreens: skippedScreens,
     );
     final app = WidgetsApp(
       color: const Color(0xFF000000),
@@ -218,6 +223,7 @@ class TestApp {
     Map<String, Object> stored = const {},
     bool keepStorage = false,
     String firstScreen = '/login',
+    List<String>? skippedScreens,
   }) async {
     await prepareSdk(api, stored: stored, keepStorage: keepStorage);
     await tester.pumpWidget(
@@ -226,6 +232,7 @@ class TestApp {
         persistUserAcrossRestarts: persistUserAcrossRestarts,
         isFullScreen: isFullScreen,
         firstScreen: firstScreen,
+        skippedScreens: skippedScreens,
       ),
     );
     await tester.pump(const Duration(seconds: 2));
@@ -234,6 +241,13 @@ class TestApp {
   /// Navigates to [screen] and lets two seconds pass.
   Future<void> go(WidgetTester tester, String screen) async {
     navigator.currentState!.pushNamed(screen);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+  }
+
+  /// Goes back to the screen before, and lets two seconds pass.
+  Future<void> back(WidgetTester tester) async {
+    navigator.currentState!.pop();
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
   }

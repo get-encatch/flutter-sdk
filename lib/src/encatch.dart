@@ -318,6 +318,16 @@ class Encatch {
   static String? _screenBeforeInit;
   static bool _screenBeforeInitIsAutomatic = false;
 
+  // EncatchConfig.skippedScreens, lower-cased: screens the navigator observer
+  // reports that are never sent automatically.
+  static Set<String> _skippedScreens = const {};
+
+  // With a skip list: automatic screens reported in the current synchronous
+  // burst (one navigator update), not yet sent. A skipped screen in the same
+  // burst drops them; any public call sends them first, so the order of
+  // calls is kept.
+  static final List<String> _pendingAutoScreens = [];
+
   // The latest identifyUser call made during a 429 pause, sent when it ends.
   static _HeldIdentify? _heldIdentify;
   static void Function()? _removePauseListener;
@@ -399,13 +409,18 @@ class Encatch {
     _onRequest = config?.onRequest;
     _onResponse = config?.onResponse;
     _onSignatureExpiredHook = config?.onSignatureExpired;
+    _skippedScreens = {
+      for (final name in config?.skippedScreens ?? const <String>[])
+        name.toLowerCase(),
+    };
 
     _logger.debug('Initializing SDK...');
 
-    // A screen the navigator observer saw before init was called.
+    // A screen the navigator observer saw before init was called. A skipped
+    // one is not sent, and does not replace the app's own call.
     final earlyScreen = internals.autoScreenBeforeInit;
     internals.autoScreenBeforeInit = null;
-    if (earlyScreen != null) {
+    if (earlyScreen != null && !_isSkippedScreen(earlyScreen)) {
       _screenBeforeInit = earlyScreen;
       _screenBeforeInitIsAutomatic = true;
     }
@@ -470,7 +485,14 @@ class Encatch {
     final wasAutomatic = _screenBeforeInitIsAutomatic;
     _screenBeforeInit = null;
     _screenBeforeInitIsAutomatic = false;
-    if (screenBeforeInit != null) {
+    if (screenBeforeInit != null &&
+        wasAutomatic &&
+        _isSkippedScreen(screenBeforeInit)) {
+      // Reported while an earlier init call, without the list, was running.
+      _logger.debug(
+        'Screen "$screenBeforeInit" is in skippedScreens: not sent',
+      );
+    } else if (screenBeforeInit != null) {
       if (_isSessionStopped || (wasAutomatic && _visitorQuiet)) {
         // Remembered, so startSession() can send it, but not sent.
         _currentScreen = screenBeforeInit;
@@ -507,6 +529,7 @@ class Encatch {
     UserTraits? traits,
     IdentifyOptions? options,
   }) async {
+    _flushAutoScreens();
     if (!_initialized) return;
 
     // Traits a request body can't carry would fail inside the queue: refuse
@@ -845,6 +868,7 @@ class Encatch {
     String userName,
     UserTraits traits,
   ) async {
+    _flushAutoScreens();
     if (!_initialized) return;
     final prepared = _prepareTraits(traits);
     if (prepared == null) {
@@ -1100,6 +1124,7 @@ class Encatch {
 
   /// Tracks a custom [eventName] and checks for matching form triggers.
   static Future<void> trackEvent(String eventName) async {
+    _flushAutoScreens();
     if (!_initialized || _isFullScreen) return;
     if (_skippedWhilePaused('track-event')) return;
 
@@ -1155,6 +1180,7 @@ class Encatch {
 
   /// Tracks a screen navigation to [screenName] and checks for matching form triggers.
   static Future<void> trackScreen(String screenName) async {
+    _flushAutoScreens();
     if (!_initialized) {
       // Remembered, and sent once init has finished.
       _screenBeforeInit = screenName;
@@ -1219,6 +1245,7 @@ class Encatch {
     String formId, {
     ShowFormOptions? options,
   }) async {
+    _flushAutoScreens();
     await _showFormInternal(
       formId,
       options: options,
@@ -1466,6 +1493,7 @@ class Encatch {
   ///
   /// Use this when building a custom native form UI instead of the WebView overlay.
   static Future<void> submitForm(SubmitFormRequest params) async {
+    _flushAutoScreens();
     if (!_initialized) return;
 
     // After a secure signature has expired the answers are held in memory
@@ -1542,6 +1570,7 @@ class Encatch {
   // ============================================================================
 
   static Future<void> startSession({StartSessionOptions? options}) async {
+    _flushAutoScreens();
     if (!_initialized || _isFullScreen) return;
 
     // Clear stopped/paused state — startSession is the explicit re-enable after stopSession()
@@ -1616,6 +1645,7 @@ class Encatch {
   /// server chooses in their replies is still shown. The current screen keeps
   /// updating, so it is tracked when the session starts again.
   static Future<void> stopSession() async {
+    _flushAutoScreens();
     if (_isSessionStopped) return;
     _isSessionStopped = true;
     internals.sessionStopped = true;
@@ -1709,6 +1739,7 @@ class Encatch {
   /// instead: the ping and automatic screen tracking stop until the next
   /// successful [identifyUser] or [startSession].
   static Future<void> resetUser() {
+    _flushAutoScreens();
     // Quiet from this moment, not from when the reset finishes: apps navigate
     // to their sign-in screen straight after calling this, and that automatic
     // screen must not go out as a visitor.
@@ -1958,6 +1989,7 @@ class Encatch {
   /// preferences. Equivalent to a factory reset of the SDK. The SDK remains
   /// initialized; call [identifyUser] to re-identify the user afterward.
   static Future<void> clearAll() {
+    _flushAutoScreens();
     // Made before this call: waits for a survey and waiting setUserProperties
     // updates were for the user being cleared. Ended now, so updates made
     // after it are not caught by it.
@@ -2141,6 +2173,7 @@ class Encatch {
   // ============================================================================
 
   static void stop() {
+    _flushAutoScreens();
     PendingCompletionCtaScheduler.cancelAll();
     _stopPingInterval();
     queue.stopAppLifecycleListener();
@@ -2156,18 +2189,58 @@ class Encatch {
   /// (autoStartVisitorSession false), it is remembered, so `startSession()`
   /// can send it, but not sent.
   static void _trackScreenAutomatically(String screenName) {
+    // Not sent, and not the current screen: the one before it stays current,
+    // so a session start sends that one again, not this.
+    if (_isSkippedScreen(screenName)) {
+      _logger.debug('Screen "$screenName" is in skippedScreens: not sent');
+      // Before init has finished, the app is launching onto a skipped screen
+      // (a splash, say): the route pushed under it is not sent either, as in
+      // React Native. The app's own trackScreen call is kept.
+      if (!_initialized && _screenBeforeInitIsAutomatic) {
+        _screenBeforeInit = null;
+        _screenBeforeInitIsAutomatic = false;
+      }
+      // After init, the same holds when the navigator mounts later: routes
+      // reported in the same navigator update as the skipped one are dropped.
+      _pendingAutoScreens.clear();
+      return;
+    }
     if (!_initialized) {
       // init decides once it knows who the user is.
       _screenBeforeInit = screenName;
       _screenBeforeInitIsAutomatic = true;
       return;
     }
+    if (_skippedScreens.isEmpty) {
+      _sendAutoScreen(screenName);
+      return;
+    }
+    _pendingAutoScreens.add(screenName);
+    if (_pendingAutoScreens.length == 1) scheduleMicrotask(_flushAutoScreens);
+  }
+
+  static void _sendAutoScreen(String screenName) {
     if (_isSessionStopped || _visitorQuiet) {
       _currentScreen = screenName;
       return;
     }
     trackScreen(screenName).catchError((_) {});
   }
+
+  /// Sends the automatic screens still waiting for the end of their burst.
+  /// Called from the microtask, and first thing in every public call.
+  static void _flushAutoScreens() {
+    if (_pendingAutoScreens.isEmpty) return;
+    final names = List.of(_pendingAutoScreens);
+    _pendingAutoScreens.clear();
+    if (!_initialized) return;
+    for (final name in names) {
+      _sendAutoScreen(name);
+    }
+  }
+
+  static bool _isSkippedScreen(String screenName) =>
+      _skippedScreens.contains(screenName.toLowerCase());
 
   // ============================================================================
   // Internal: 429 pause
@@ -2272,6 +2345,8 @@ class Encatch {
     _lastTrackedScreenAt = 0;
     _screenBeforeInit = null;
     _screenBeforeInitIsAutomatic = false;
+    _skippedScreens = const {};
+    _pendingAutoScreens.clear();
     internals.autoScreenBeforeInit = null;
     internals.autoStartVisitorSession = true;
     _visitorQuiet = false;

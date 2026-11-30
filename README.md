@@ -201,6 +201,14 @@ navigatorObservers: [EncatchNavigatorObserver(trackRootRoute: true)],
 
 The default is planned to change to `true` in a later minor release.
 
+To keep some screens out of automatic tracking, such as a splash, payment or debug screen, list them in the config. Names are compared ignoring case:
+
+```dart
+EncatchConfig(skippedScreens: ['/splash', '/payment'])
+```
+
+A skipped screen is never sent by the observer, and the screen before it stays the current one, so that one is what a session start sends again (`startSession()`, or a sign-in with `autoStartVisitorSession: false`). Moving to a skipped screen still counts as a move: going back to the screen before it, or on to another one, tracks as usual. When one navigator update ends on a skipped screen, such as a launch straight onto a splash or a deep link, the routes it pushes under it are not sent either. Your own `Encatch.trackScreen` call is always sent, even for a name in the list. The list is read once, at init.
+
 ### 5. Show a form manually
 
 ```dart
@@ -261,6 +269,7 @@ EncatchProvider(
     webHost: 'https://form.encatch.com',
     persistUserAcrossRestarts: true,
     onSignatureExpired: (info) { /* see Secure mode */ },
+    skippedScreens: ['/splash'], // see Track screens
   ),
   child: MyApp(),
 )

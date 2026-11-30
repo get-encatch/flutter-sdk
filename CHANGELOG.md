@@ -1,12 +1,13 @@
-## 1.2.0-beta.3
+## 1.2.0-beta.4
 
 This release changes how much the SDK sends, how it identifies users and when it shows surveys. No existing method, parameter or type has changed; everything new is optional.
 
-New since 1.2.0-beta.2: `EncatchConfig.onSignatureExpired`. Only a 401 the API marks as an expired signature (or, on older APIs, a 401 on `setUserProperties` with the saved signature) now counts as an expiry; other 401s no longer stop tracking. Survey submits held during an expiry are limited to 10 and are dropped on `resetUser()` and `clearAll()`.
+New since 1.2.0-beta.3: `EncatchConfig.skippedScreens`, screens that automatic screen tracking never reports (as React Native's `skippedRoutes` and the native SDKs' `skippedScreens`).
 
 **New, all optional**
 - `EncatchConfig.onRequest` and `onResponse`: debug hooks that report each request, and each call the SDK decides not to send, with the reason. They never carry the API key, headers, the secure signature or bodies.
 - `EncatchNavigatorObserver(trackRootRoute: true)`: track the `/` route. Off by default; planned to become the default in a later minor release.
+- `EncatchConfig.skippedScreens`: screen names `EncatchNavigatorObserver` never reports, compared ignoring case, for example a splash or payment screen. The screen before a skipped one stays the current one, so that one is what a session start sends again. The app's own `trackScreen` call is always sent.
 - `EncatchProvider(autoStartVisitorSession: false)`: visitors get no background ping and no automatic screen tracking. The session starts when `identifyUser` succeeds (the current screen is then sent once) or when the app calls `startSession()`, and stops again on `resetUser()`. A user restored at launch starts as usual, and calls the app makes itself are always sent. On by default, as before. With it off, surveys set to show immediately, after a delay or on a page visit cannot reach visitors.
 - `Encatch.isIdentified`: true when the SDK has a confirmed identity, which means the user was restored at launch or their `identifyUser` succeeded. During a switch to another user it stays true until the new user's identify succeeds.
 - `Encatch.setUserProperties(userName, traits)`: updates the identified user's properties. Every call is sent. It is ignored unless `userName` is the current user and their identify succeeded; it waits for a pending identify and for an open survey to close; it counts against the identify-user rate limit; an update with `increment` or `decrement` is never retried.

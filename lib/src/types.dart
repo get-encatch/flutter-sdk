@@ -489,6 +489,24 @@ class EncatchConfig {
   /// today on [Encatch.identifyUser] and [Encatch.setUserProperties].
   final FutureOr<void> Function(SignatureExpiredInfo info)? onSignatureExpired;
 
+  /// Screen names that automatic screen tracking never reports, such as a
+  /// splash, payment or debug screen. Compared ignoring case. Defaults to none.
+  ///
+  /// - Applies to the screens [EncatchNavigatorObserver] reports: a route in
+  ///   the list is not sent, and the screen before it stays the current one.
+  ///   So that screen, not the skipped one, is what a session start sends
+  ///   again ([Encatch.startSession], or a sign-in with
+  ///   `autoStartVisitorSession: false`).
+  /// - Moving to a skipped screen still counts as a move: going back to the
+  ///   screen before it, or on to another one, is tracked as usual.
+  /// - When one navigator update ends on a skipped screen, such as a launch
+  ///   straight onto a splash or a deep link, the routes it pushes under it
+  ///   are not sent either, as in React Native.
+  /// - Read once, at init.
+  /// - [Encatch.trackScreen], the app's own call, is always sent, even for a
+  ///   name in the list.
+  final List<String>? skippedScreens;
+
   const EncatchConfig({
     this.apiBaseUrl,
     this.webHost,
@@ -501,6 +519,7 @@ class EncatchConfig {
     this.onResponse,
     this.persistUserAcrossRestarts,
     this.onSignatureExpired,
+    this.skippedScreens,
   });
 }
 
