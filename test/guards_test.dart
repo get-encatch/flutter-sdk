@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:encatch_flutter/encatch_flutter.dart';
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'helpers/harness.dart';
@@ -13,10 +14,59 @@ void main() {
     await prepareSdk(api);
     await Encatch.identifyUser('alice');
     await Encatch.trackEvent('early');
+    await Encatch.trackScreen('/early');
     await Encatch.showForm(defaultFormId);
     await pumpEventQueue();
     expect(api.requests, isEmpty);
     expect(Encatch.isInitialized, isFalse);
+  });
+
+  test("the app's own trackScreen before init is not sent once init "
+      'finishes, as on the other app SDKs', () {
+    fakeAsync((async) {
+      final api = FakeApi();
+      prepareSdk(api);
+      async.flushMicrotasks();
+      Encatch.trackScreen('/early');
+      Encatch.init(
+        defaultApiKey,
+        config: const EncatchConfig(apiBaseUrl: fakeBaseUrl),
+      ).then((_) => Encatch.startSession());
+      async.elapse(const Duration(seconds: 5));
+      expect(api.count('track-screen'), 0);
+      Encatch.trackEvent('later');
+      async.elapse(const Duration(seconds: 2));
+      expect(api.of('track-event').map((r) => r.screen), [
+        null,
+      ], reason: 'not the current screen either');
+      stopSdk();
+      async.flushMicrotasks();
+    });
+  });
+
+  test('with a saved stopSession(), an own trackScreen before init is '
+      'dropped too; one after init is sent', () {
+    fakeAsync((async) {
+      final api = FakeApi();
+      prepareSdk(api, stored: {'encatch_session_stopped': true});
+      async.flushMicrotasks();
+      Encatch.trackScreen('/early');
+      Encatch.init(
+        defaultApiKey,
+        config: const EncatchConfig(apiBaseUrl: fakeBaseUrl),
+      );
+      async.elapse(const Duration(seconds: 2));
+      Encatch.startSession();
+      async.elapse(const Duration(seconds: 2));
+      expect(api.count('track-screen'), 0, reason: 'nothing remembered');
+      Encatch.stopSession();
+      async.flushMicrotasks();
+      Encatch.trackScreen('/later');
+      async.elapse(const Duration(seconds: 2));
+      expect(api.of('track-screen').map((r) => r.screen), ['/later']);
+      stopSdk();
+      async.flushMicrotasks();
+    });
   });
 
   test('full-screen mode skips tracking', () async {

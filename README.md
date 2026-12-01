@@ -182,6 +182,8 @@ If the server answers 429 (rate limited), the SDK pauses tracking for the time t
 await Encatch.trackScreen('HomeScreen');
 ```
 
+A `trackScreen` call made before the SDK has finished initialising is ignored, as are `trackEvent` and `identifyUser`. The first screen's `initState` usually runs before that, so use `EncatchNavigatorObserver` for the first screen, or wait for `Encatch.isInitialized`.
+
 Add `EncatchNavigatorObserver` for automatic tracking:
 
 ```dart

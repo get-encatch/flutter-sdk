@@ -1,8 +1,10 @@
-## 1.2.0-beta.4
+## 1.2.0-beta.5
 
 This release changes how much the SDK sends, how it identifies users and when it shows surveys. No existing method, parameter or type has changed; everything new is optional.
 
-New since 1.2.0-beta.3: `EncatchConfig.skippedScreens`, screens that automatic screen tracking never reports (as React Native's `skippedRoutes` and the native SDKs' `skippedScreens`).
+Changed since 1.2.0-beta.4: the app's own `trackScreen` called before `init` has finished is ignored again, as in 1.1.2 and on the other app SDKs. The 1.2.0 betas kept it, but held it back while a saved `stopSession()` was in effect. The first screen `EncatchNavigatorObserver` reports while `init` runs is still sent.
+
+New in 1.2.0-beta.4: `EncatchConfig.skippedScreens`, screens that automatic screen tracking never reports (as React Native's `skippedRoutes` and the native SDKs' `skippedScreens`).
 
 **New, all optional**
 - `EncatchConfig.onRequest` and `onResponse`: debug hooks that report each request, and each call the SDK decides not to send, with the reason. They never carry the API key, headers, the secure signature or bodies.
@@ -52,7 +54,7 @@ New since 1.2.0-beta.3: `EncatchConfig.skippedScreens`, screens that automatic s
 
 **Fixes: session**
 - A reply from the server no longer restarts the ping after `stopSession()` or `pauseSession()`.
-- The first screen, tracked before `init` finished, is no longer lost.
+- The first screen `EncatchNavigatorObserver` reports while `init` runs is no longer lost. The app's own `trackScreen` made before `init` has finished is ignored, as `trackEvent` and `identifyUser` are.
 
 **Maintenance**
 - The SDK no longer imports Flutter's Material library, which Flutter 3.50 deprecated. It uses the widgets library only, so it works the same in apps that still use `package:flutter/material.dart` and in apps that have moved to `material_ui`. The minimum Flutter version is unchanged, and surveys look the same.

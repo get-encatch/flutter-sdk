@@ -245,8 +245,8 @@ void main() {
     },
   );
 
-  test("the app's own trackScreen before init is sent, even for a skipped "
-      'name', () {
+  test("the app's own trackScreen before init is dropped, as on the other "
+      'app SDKs', () {
     fakeAsync((async) {
       final api = FakeApi();
       prepareSdk(api);
@@ -261,7 +261,7 @@ void main() {
       );
       async.elapse(const Duration(seconds: 2));
       try {
-        expect(_sent(api), ['/payment']);
+        expect(_sent(api), isEmpty);
       } finally {
         stopSdk();
         async.flushMicrotasks();
@@ -285,25 +285,25 @@ void main() {
   // --- Before init finishes, and the session --------------------------------
 
   testWidgets(
-    'own trackScreen before init, then the observer reports a skipped '
-    'first screen while init runs: the own call is still sent',
+    'own trackScreen before init is dropped; the screen the observer reports '
+    'while init runs is still sent',
     (tester) async {
       final api = FakeApi();
       final app = TestApp();
       await prepareSdk(api);
       Encatch.trackScreen('Launch');
       await tester.pumpWidget(
-        app.build(skippedScreens: _skip, firstScreen: '/splash'),
+        app.build(skippedScreens: _skip, firstScreen: '/home'),
       );
       await tester.pump(const Duration(seconds: 2));
 
-      expect(_sent(api), ['Launch']);
+      expect(_sent(api), ['/home']);
       await app.close(tester);
     },
   );
 
-  testWidgets('own trackScreen of a LISTED name before init, then the observer '
-      'reports that same screen while init runs: the own call is still sent', (
+  testWidgets('own trackScreen of a listed name before init, then the observer '
+      'reports that same screen while init runs: nothing is sent', (
     tester,
   ) async {
     final api = FakeApi();
@@ -315,13 +315,13 @@ void main() {
     );
     await tester.pump(const Duration(seconds: 2));
 
-    expect(_sent(api), ['/splash']);
+    expect(_sent(api), isEmpty);
     await app.close(tester);
   });
 
   testWidgets(
     'navigator above the provider: observer saw the skipped screen before '
-    'init was called, then the app tracks it itself: the own call is sent',
+    'init was called, then the app tracks it itself: nothing is sent',
     (tester) async {
       final api = FakeApi();
       await _launchWithProviderBelowNavigator(
@@ -331,7 +331,7 @@ void main() {
         skippedScreens: _skip,
         beforeProvider: () => Encatch.trackScreen('/splash'),
       );
-      expect(_sent(api), ['/splash']);
+      expect(_sent(api), isEmpty);
       await _close(tester);
     },
   );
