@@ -1,10 +1,6 @@
-## 1.2.0-beta.5
+## 1.2.0
 
 This release changes how much the SDK sends, how it identifies users and when it shows surveys. No existing method, parameter or type has changed; everything new is optional.
-
-Changed since 1.2.0-beta.4: the app's own `trackScreen` called before `init` has finished is ignored again, as in 1.1.2 and on the other app SDKs. The 1.2.0 betas kept it, but held it back while a saved `stopSession()` was in effect. The first screen `EncatchNavigatorObserver` reports while `init` runs is still sent.
-
-New in 1.2.0-beta.4: `EncatchConfig.skippedScreens`, screens that automatic screen tracking never reports (as React Native's `skippedRoutes` and the native SDKs' `skippedScreens`).
 
 **New, all optional**
 - `EncatchConfig.onRequest` and `onResponse`: debug hooks that report each request, and each call the SDK decides not to send, with the reason. They never carry the API key, headers, the secure signature or bodies.
