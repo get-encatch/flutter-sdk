@@ -2,6 +2,8 @@
 /// Direct translation of types.ts from the React Native SDK.
 library;
 
+import 'dart:async';
+
 // ============================================================================
 // Enums
 // ============================================================================
@@ -440,6 +442,71 @@ class EncatchConfig {
   final Future<bool> Function(ShowFormInterceptorPayload payload)?
   onBeforeShowForm;
 
+  /// Optional debug hook, called just before the SDK sends a request.
+  ///
+  /// For diagnostics only. It never receives the API key, headers, the secure
+  /// signature or request bodies. An error thrown by the hook is ignored.
+  /// File uploads and the Q&A stream are not reported.
+  final void Function(EncatchRequestInfo info)? onRequest;
+
+  /// Optional debug hook, called when a request finishes, and for calls the
+  /// SDK decided not to send (see [EncatchResponseInfo.outcome]).
+  ///
+  /// For diagnostics only. It never receives the API key, headers, the secure
+  /// signature or response bodies. An error thrown by the hook is ignored.
+  final void Function(EncatchResponseInfo info)? onResponse;
+
+  /// Whether the identified user is kept across app restarts. Defaults to
+  /// true.
+  ///
+  /// - true: the user name, the user id and the secure signature are saved on
+  ///   the device and restored at the next launch, so the app does not need to
+  ///   identify again.
+  /// - false: they are kept in memory for the current app run only. Nothing
+  ///   about the user is saved on the device, and user data an earlier run
+  ///   saved is deleted at init. Every launch starts as a visitor, so call
+  ///   [Encatch.identifyUser] on every launch.
+  ///
+  /// The device id, a saved [Encatch.stopSession] and the locale and country
+  /// preferences are saved either way.
+  final bool? persistUserAcrossRestarts;
+
+  /// Called when the current user's secure-identify signature has expired, so
+  /// the app can get a fresh signature from its own server and call
+  /// [Encatch.identifyUser] again with it.
+  ///
+  /// - Called once per user until an identify for that user succeeds, so a
+  ///   signature that keeps being rejected does not cause a loop.
+  /// - Called after the SDK has handled the reply, so an
+  ///   [Encatch.identifyUser] made from the callback starts from the new
+  ///   state. Not called if [Encatch.resetUser], [Encatch.clearAll] or
+  ///   [Encatch.stop] ran, or another user was identified, meanwhile.
+  /// - An error thrown by the callback, or a Future it returns that fails, is
+  ///   ignored.
+  /// - Never called for a visitor.
+  ///
+  /// The SDK only learns of the expiry when the server checks the signature:
+  /// today on [Encatch.identifyUser] and [Encatch.setUserProperties].
+  final FutureOr<void> Function(SignatureExpiredInfo info)? onSignatureExpired;
+
+  /// Screen names that automatic screen tracking never reports, such as a
+  /// splash, payment or debug screen. Compared ignoring case. Defaults to none.
+  ///
+  /// - Applies to the screens [EncatchNavigatorObserver] reports: a route in
+  ///   the list is not sent, and the screen before it stays the current one.
+  ///   So that screen, not the skipped one, is what a session start sends
+  ///   again ([Encatch.startSession], or a sign-in with
+  ///   `autoStartVisitorSession: false`).
+  /// - Moving to a skipped screen still counts as a move: going back to the
+  ///   screen before it, or on to another one, is tracked as usual.
+  /// - When one navigator update ends on a skipped screen, such as a launch
+  ///   straight onto a splash or a deep link, the routes it pushes under it
+  ///   are not sent either, as in React Native.
+  /// - Read once, at init.
+  /// - [Encatch.trackScreen], the app's own call, is always sent, even for a
+  ///   name in the list.
+  final List<String>? skippedScreens;
+
   const EncatchConfig({
     this.apiBaseUrl,
     this.webHost,
@@ -448,6 +515,80 @@ class EncatchConfig {
     this.debugMode,
     this.appVersion,
     this.onBeforeShowForm,
+    this.onRequest,
+    this.onResponse,
+    this.persistUserAcrossRestarts,
+    this.onSignatureExpired,
+    this.skippedScreens,
+  });
+}
+
+/// What [EncatchConfig.onSignatureExpired] receives.
+class SignatureExpiredInfo {
+  /// The user whose secure signature has expired.
+  final String userName;
+
+  const SignatureExpiredInfo({required this.userName});
+}
+
+/// What [EncatchConfig.onRequest] receives: a request the SDK is about to send.
+class EncatchRequestInfo {
+  /// The API endpoint, for example `track-event` or `identify-user`.
+  final String endpoint;
+
+  /// 1 for the first attempt, 2 and 3 for retries.
+  final int attempt;
+
+  const EncatchRequestInfo({required this.endpoint, required this.attempt});
+}
+
+/// What [EncatchConfig.onResponse] receives: how a request ended, or why a
+/// call was not sent.
+class EncatchResponseInfo {
+  /// The API endpoint, for example `track-event` or `identify-user`.
+  final String endpoint;
+
+  /// 1 for the first attempt, 2 and 3 for retries.
+  final int attempt;
+
+  /// The HTTP status. Null when no reply arrived or the call was not sent.
+  final int? status;
+
+  /// How long the request took, in milliseconds. 0 for a call not sent.
+  final int durationMs;
+
+  /// One of:
+  /// - `ok`: a 2xx reply
+  /// - `error`: any other reply
+  /// - `network-error`: no reply (offline, timeout)
+  /// - `skipped`: the SDK did not send the call; see [reason]
+  final String outcome;
+
+  /// True for a 429 reply, and for a call skipped during a rate-limit pause.
+  final bool rateLimited;
+
+  /// Why a `skipped` call was not sent. Null otherwise. One of:
+  /// - `rate-limited`: during the pause after a 429
+  /// - `collapsed`: the same event or screen was tracked within the last second
+  /// - `duplicate`: an identify for the same user with the same traits, or
+  ///   none, as the last identify of this app run
+  /// - `signature-expired`: the secure signature expired; identify again
+  /// - `visitor`: a survey event for a user who is not identified
+  /// - `survey-open`: a survey is already loading, open or waiting to show
+  /// - `not-identified`: a `setUserProperties` call when no user is
+  ///   identified, or that user's identify failed
+  /// - `wrong-user`: a `setUserProperties` call for a user who is not the
+  ///   current one
+  final String? reason;
+
+  const EncatchResponseInfo({
+    required this.endpoint,
+    required this.attempt,
+    required this.outcome,
+    this.status,
+    this.durationMs = 0,
+    this.rateLimited = false,
+    this.reason,
   });
 }
 
@@ -890,6 +1031,11 @@ class TrackEventRequest {
 class TrackEventResponse {
   final String message;
   final String? formConfigurationId;
+
+  /// The survey the server chose, if any, and how many seconds to wait
+  /// before showing it.
+  final String? nextFeedbackId;
+  final int? onPageDelay;
   final int? pingAgainIn;
   final bool? pingOnNextPageVisit;
   final String? feedbackTransactions;
@@ -897,6 +1043,8 @@ class TrackEventResponse {
   const TrackEventResponse({
     required this.message,
     this.formConfigurationId,
+    this.nextFeedbackId,
+    this.onPageDelay,
     this.pingAgainIn,
     this.pingOnNextPageVisit,
     this.feedbackTransactions,
@@ -906,6 +1054,8 @@ class TrackEventResponse {
     return TrackEventResponse(
       message: json['message'] as String? ?? '',
       formConfigurationId: json['formConfigurationId'] as String?,
+      nextFeedbackId: json['nextFeedbackId'] as String?,
+      onPageDelay: (json['onPageDelay'] as num?)?.toInt(),
       pingAgainIn: json['pingAgainIn'] as int?,
       pingOnNextPageVisit: json['pingOnNextPageVisit'] as bool?,
       feedbackTransactions: json[r'$feedbackTransactions'] as String?,
@@ -1165,6 +1315,11 @@ class PingResponse {
   final String message;
   final String? action;
   final String? formConfigurationId;
+
+  /// The survey the server chose, if any, and how many seconds to wait
+  /// before showing it.
+  final String? nextFeedbackId;
+  final int? onPageDelay;
   final int? pingAgainIn;
   final bool? pingOnNextPageVisit;
   final String? feedbackTransactions;
@@ -1173,6 +1328,8 @@ class PingResponse {
     required this.message,
     this.action,
     this.formConfigurationId,
+    this.nextFeedbackId,
+    this.onPageDelay,
     this.pingAgainIn,
     this.pingOnNextPageVisit,
     this.feedbackTransactions,
@@ -1183,6 +1340,8 @@ class PingResponse {
       message: json['message'] as String? ?? '',
       action: json['action'] as String?,
       formConfigurationId: json['formConfigurationId'] as String?,
+      nextFeedbackId: json['nextFeedbackId'] as String?,
+      onPageDelay: (json['onPageDelay'] as num?)?.toInt(),
       pingAgainIn: json['pingAgainIn'] as int?,
       pingOnNextPageVisit: json['pingOnNextPageVisit'] as bool?,
       feedbackTransactions: json[r'$feedbackTransactions'] as String?,

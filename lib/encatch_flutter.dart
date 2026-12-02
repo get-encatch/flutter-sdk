@@ -21,6 +21,9 @@ export 'src/form_helpers.dart'
 export 'src/types.dart'
     show
         EncatchConfig,
+        EncatchRequestInfo,
+        EncatchResponseInfo,
+        SignatureExpiredInfo,
         EncatchTheme,
         UserTraits,
         IdentifyOptions,

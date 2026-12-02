@@ -1,6 +1,6 @@
 name: encatch_flutter
 description: Encatch Flutter SDK for in-app feedback and survey collection. Full feature parity with the Encatch React Native SDK.
-version: 1.1.2
+version: 1.2.0
 homepage: https://encatch.com
 repository: https://github.com/get-encatch/flutter-sdk
 issue_tracker: https://github.com/get-encatch/flutter-sdk/issues
@@ -26,9 +26,13 @@ dependencies:
   uuid: ^4.5.1
 
 dev_dependencies:
+  clock: ^1.1.1
+  crypto: ^3.0.3
+  fake_async: ^1.3.1
   flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
+  shared_preferences_platform_interface: ^2.4.1
 
 flutter:
   # No assets or fonts needed — forms are rendered in a WebView

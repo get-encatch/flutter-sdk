@@ -3,3 +3,9 @@ doc/
 
 # Generated Flutter build output should never be published.
 build/
+
+# Local working documents (release plans) are never published.
+docs/
+
+# End-to-end app, mock API and flows are never published.
+e2e/
